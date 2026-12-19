@@ -56,7 +56,7 @@ int main() {
   try {
     throw clean::make_runtime_error("This is a test error: {}", 42);
   } catch (const std::runtime_error &e) {
-    assert(std::string(e.what()) == "This is a test error: 42");
+    assert(std::string_view(e.what()) == "This is a test error: 42");
   }
 
   std::println("All checks passed");
