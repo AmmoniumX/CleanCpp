@@ -371,6 +371,8 @@ public:
   }
 };
 
+template <typename T> struct is_optional<optional_ref<T>> : std::true_type {};
+
 template <typename T> struct optional_chooser {
   using type = std::optional<T>;
 };
@@ -430,7 +432,7 @@ std::expected<std::string, std::errc> to_chars(Num num,
 
 // expected to optional conversion
 template <typename T, typename Err>
-std::optional<T> to_optional(std::expected<T, Err> expected) {
+std::optional<T> into_optional(std::expected<T, Err> expected) {
   if (expected) {
     return std::make_optional(expected.value());
   }
@@ -446,6 +448,23 @@ concept InstantiationOf = detail::instantiation_of_impl<T, C>::value;
 
 template <typename T, typename... Args>
 concept AnyOf = (... or std::is_same_v<T, Args>);
+
+template <typename T>
+concept AnyOptional = clean::detail::is_optional<T>::value;
+
+// optional to expected conversion for every type optional_chooser yields.
+template <AnyOptional Opt, typename Err> auto into_expected(Opt opt, Err err) {
+  using ValueOpt = decltype(*opt);
+  using ValueRet = std::conditional_t<
+      std::is_reference_v<ValueOpt>,
+      std::reference_wrapper<std::remove_reference_t<ValueOpt>>, ValueOpt>;
+  using Result = std::expected<ValueRet, Err>;
+
+  if (opt) {
+    return Result(*opt);
+  }
+  return Result(std::unexpect, err);
+}
 
 // Make a std::runtime_error with a formatted message
 template <typename... Args>

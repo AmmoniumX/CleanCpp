@@ -24,15 +24,35 @@ using non_standard_string =
     std::basic_string<char, my_char_traits, std::allocator<char>>;
 
 int main() {
-  setenv("CLEANCPP_TEST_VAR", "hello", 1);
+  setenv("CLEANCPP_TEST_VAR", "42", 0);
   auto present = clean::get_env("CLEANCPP_TEST_VAR");
   assert(present);
 
-  auto chained = present.and_then([](clean::cstring_view v) {
-    return clean::optional<std::string_view>(v.c_str());
-  });
+  auto chained = clean::into_expected(present, std::errc::invalid_argument)
+                     .and_then([](clean::cstring_view v) {
+                       return clean::from_chars<int>(v);
+                     });
   assert(chained.has_value());
-  assert(*chained == "hello");
+  assert(*chained == 42);
+
+  auto int_expected = clean::into_expected(clean::optional<int>{5},
+                                           std::errc::invalid_argument);
+  assert(int_expected.has_value() && *int_expected == 5);
+
+  int target = 7;
+  clean::optional<int &> ref_opt = target;
+  auto ref_expected = clean::into_expected(ref_opt, std::errc::invalid_argument);
+  assert(ref_expected.has_value());
+  ref_expected->get() = 8;
+  assert(target == 8);
+
+  clean::optional<const int &> const_ref(ref_opt);
+  assert(const_ref.has_value() && &*const_ref == &target);
+
+  auto empty_ref =
+      clean::into_expected(clean::optional<int &>{}, std::errc::invalid_argument);
+  assert(!empty_ref.has_value());
+  assert(empty_ref.error() == std::errc::invalid_argument);
 
   static_assert(SomeString<std::string>, "should satisfy SomeString concept");
   static_assert(SomeString<non_standard_string>,
