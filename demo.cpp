@@ -35,6 +35,8 @@ int main() {
   assert(*chained == "hello");
 
   static_assert(SomeString<std::string>, "should satisfy SomeString concept");
+  static_assert(SomeString<non_standard_string>,
+                "should satisfy SomeString concept");
   static_assert(!SomeString<int>, "should not satisfy SomeString concept");
 
   static_assert(StandardString<std::string>,
