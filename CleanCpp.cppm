@@ -4,6 +4,8 @@ module;
 
 #include <cstdint>
 #include <stdfloat>
+// Feature-test macros are not exported by import std.
+#include <version>
 
 export module CleanCpp;
 
@@ -373,6 +375,14 @@ public:
 
 template <typename T> struct is_optional<optional_ref<T>> : std::true_type {};
 
+// True when the optional refers to an object it does not own: optional_ref<T>,
+// and std::optional<T&> on standard libraries that support it (C++26).
+template <typename T> struct optional_holds_reference : std::false_type {};
+template <typename T>
+struct optional_holds_reference<std::optional<T>> : std::is_reference<T> {};
+template <typename T>
+struct optional_holds_reference<optional_ref<T>> : std::true_type {};
+
 template <typename T> struct optional_chooser {
   using type = std::optional<T>;
 };
@@ -381,8 +391,14 @@ template <> struct optional_chooser<cstring_view> {
   using type = OptionalCStringView;
 };
 
+// std::optional<T&> where the standard library provides it (C++26),
+// optional_ref<T> otherwise.
 template <typename T> struct optional_chooser<T &> {
+#if __cpp_lib_optional >= 202506L
+  using type = std::optional<T &>;
+#else
   using type = optional_ref<T>;
+#endif
 };
 
 } // namespace detail
@@ -432,9 +448,9 @@ std::expected<std::string, std::errc> to_chars(Num num,
 
 // expected to optional conversion
 template <typename T, typename Err>
-std::optional<T> into_optional(std::expected<T, Err> expected) {
+clean::optional<T> into_optional(std::expected<T, Err> expected) {
   if (expected) {
-    return std::make_optional(expected.value());
+    return clean::make_optional(expected.value());
   }
   return std::nullopt;
 }
@@ -454,10 +470,13 @@ concept AnyOptional = clean::detail::is_optional<T>::value;
 
 // optional to expected conversion for every type optional_chooser yields.
 template <AnyOptional Opt, typename Err> auto into_expected(Opt opt, Err err) {
-  using ValueOpt = decltype(*opt);
-  using ValueRet = std::conditional_t<
-      std::is_reference_v<ValueOpt>,
-      std::reference_wrapper<std::remove_reference_t<ValueOpt>>, ValueOpt>;
+  // *opt is a reference for std::optional<T> too, so whether to wrap is decided
+  // by the optional's type. Wrapping an owning optional's value would dangle
+  // once opt goes out of scope.
+  using Value = std::remove_reference_t<decltype(*opt)>;
+  using ValueRet =
+      std::conditional_t<detail::optional_holds_reference<Opt>::value,
+                         std::reference_wrapper<Value>, Value>;
   using Result = std::expected<ValueRet, Err>;
 
   if (opt) {

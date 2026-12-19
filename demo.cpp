@@ -1,5 +1,6 @@
 #include <cassert>
 #include <stdlib.h>
+#include <version>
 
 import std;
 import CleanCpp;
@@ -38,6 +39,15 @@ int main() {
   auto int_expected = clean::into_expected(clean::optional<int>{5},
                                            std::errc::invalid_argument);
   assert(int_expected.has_value() && *int_expected == 5);
+
+#if __cpp_lib_optional >= 202506L
+  int std_target = 1;
+  auto std_ref_expected = clean::into_expected(std::optional<int &>(std_target),
+                                               std::errc::invalid_argument);
+  assert(std_ref_expected.has_value());
+  std_ref_expected->get() = 2;
+  assert(std_target == 2);
+#endif
 
   int target = 7;
   clean::optional<int &> ref_opt = target;
